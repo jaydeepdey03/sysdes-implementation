@@ -24,10 +24,10 @@ public:
 
 class Queue
 {
+    // TOPIC -> subscribers
     unordered_map<string, vector<Subscribers>> subscribers;
+    // TOPIC -> Messages
     unordered_map<string, vector<Message>> msghistory;
-
-    Queue(const unordered_map<string, vector<Subscribers>> &s, unordered_map<string, vector<Message>> &h) : subscribers(s), msghistory(h) {};
 
 public:
     bool subscribe(const string &topic, const Subscribers &user)
@@ -37,13 +37,13 @@ public:
         {
             if (sub.id == user.id)
             {
-                cout << "[WARN]: Subscriber has already subscribed to the topic" << endl;
+                cout << "[SUB]: Subscriber has already subscribed to the topic" << endl;
                 return false;
             }
         }
 
         subs.push_back(user);
-        cout << "[SUCCESS]: Succesfully subscribed to the topic: " << topic << endl;
+        cout << "[SUB]: Succesfully subscribed to the topic: " << topic << endl;
         return true;
     }
 
@@ -53,13 +53,14 @@ public:
         msghistory[topic].push_back(message);
 
         auto it = subscribers.find(topic);
+        // either topic is not present or topic has no subscribers;
         if (it == subscribers.end() || it->second.empty())
         {
-            cout << "[PUB]: No subscribers present" << endl;
+            cout << "[PUB]: Topic is not present or No subscribers present for topic " << topic << endl;
             return;
         }
 
-        cout << "[PUB]: " << subscribers.size() << " subscribers for the topic " << topic << endl;
+        cout << "[PUB]: " << it->second.size() << " subscribers for the topic " << topic << endl;
 
         auto &subs = subscribers[topic];
 
@@ -76,10 +77,70 @@ public:
             }
         }
     }
+
+    bool unsubscribe(const string &topic, const string &userId)
+    {
+
+        auto it = subscribers.find(topic);
+
+        if (it == subscribers.end())
+        {
+            cout << "[UNSUB]: Topic doesn't exist" << endl;
+            return false;
+        }
+
+        auto &subs = it->second;
+
+        for (auto s = subs.begin(); s != subs.end(); s++)
+        {
+            if (s->id == userId)
+            {
+                subs.erase(s);
+                cout << "[UNSUB]: Unsubscibed from " << topic << " for subscriber id" << s->id << endl;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    void replay(const string &topic, const Subscribers &user)
+    {
+        auto it = msghistory.find(topic);
+
+        if (it == msghistory.end() || it->second.empty())
+        {
+            cout << "[REPLAY] No history for topic '" << topic << "'\n";
+            return;
+        }
+
+        cout << "[REPLAY] Sending " << it->second.size()
+             << " historical message(s) to '" << user.id << "'\n";
+
+        for (const auto &msg : it->second)
+        {
+            user.callback(msg);
+        }
+    }
 };
 
 int main()
 {
+    Queue broker;
+
+    // subscribers
+
+    Subscribers notif_subs("notification-service", [](const Message &msg)
+                           { cout << "Topic: " << msg.topic << " Payload: " << msg.payload << " on: " << msg.timestamp << endl; });
+
+    Subscribers analytics_subs("analytics-service", [](const Message &msg)
+                               { cout << "Topic: " << msg.topic << " Payload: " << msg.payload << endl; });
+
+    broker.subscribe("notif", notif_subs);
+    broker.subscribe("analytics", analytics_subs);
+
+    broker.publish("notif", "Hi this is the first notification");
+    broker.publish("analytics", "Hi this is the first analytics");
 
     return 0;
 }
